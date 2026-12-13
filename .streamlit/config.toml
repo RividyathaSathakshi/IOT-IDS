@@ -1,0 +1,14 @@
+# Streamlit theme: dark navy + teal, large fonts for a projector.
+[theme]
+base = "dark"
+primaryColor = "#2dd4bf"              # teal (buttons, sliders, highlights)
+backgroundColor = "#0b1730"           # dark navy page background
+secondaryBackgroundColor = "#13284d"  # slightly lighter navy (sidebar, cards)
+textColor = "#e8f1ff"                 # near-white text
+baseFontSize = 19
+
+[server]
+headless = true
+
+[browser]
+gatherUsageStats = false
