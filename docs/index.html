@@ -1,0 +1,463 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Hybrid IoT IDS Demo</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: a network-operations console — pipeline strip on top, alert feed + inspector in a two-column grid, comparison table at the foot. Deliberately single dark look (projector-friendly). */
+:root{
+  color-scheme: dark;
+  --bg:#0a1626;          /* deep navy field */
+  --panel:#11223a;       /* raised surface */
+  --panel-2:#172c48;     /* inset surface */
+  --line:#24405f;        /* hairlines */
+  --fg:#e6eef7;          /* primary text */
+  --muted:#93a8c2;       /* secondary text */
+  --teal:#2dd4bf;        /* accent: rules / healthy */
+  --amber:#f2b33d;       /* ML alerts */
+  --coral:#ef6a4c;       /* rule alerts / danger */
+  --ok:#5fd38d;
+  --f-display:"Archivo", "Helvetica Neue", Arial, sans-serif;
+  --f-body:"IBM Plex Sans", "Segoe UI", Arial, sans-serif;
+  --f-mono:"IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font-family:var(--f-body);font-size:15px;line-height:1.5;
+  padding-left:max(16px, env(safe-area-inset-left, 0px));padding-right:max(16px, env(safe-area-inset-right, 0px));padding-block:20px 40px}
+.wrap{max-width:1240px;margin:0 auto;display:flex;flex-direction:column;gap:18px}
+h1,h2,h3{font-family:var(--f-display);margin:0;text-wrap:balance}
+h1{font-size:clamp(24px,3.2vw,36px);font-weight:800;letter-spacing:-.01em;line-height:1.1}
+h1 em{font-style:normal;color:var(--teal)}
+h2{font-size:18px;font-weight:700}
+.eyebrow{font-family:var(--f-mono);font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+.mono{font-family:var(--f-mono);font-variant-numeric:tabular-nums}
+header{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:flex-end;justify-content:space-between}
+header .lede{color:var(--muted);max-width:62ch;margin:6px 0 0}
+.badge{font-family:var(--f-mono);font-size:12px;border:1px solid var(--line);border-radius:14px;padding:5px 12px;color:var(--muted);max-width:100%}
+.badge b{color:var(--amber);font-weight:500}
+
+/* pipeline */
+.pipe{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;position:relative}
+.stage{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px;display:flex;flex-direction:column;gap:4px;transition:border-color .25s, box-shadow .25s;min-width:0}
+.stage .n{font-family:var(--f-mono);font-size:12px;color:var(--muted)}
+.stage .name{font-family:var(--f-display);font-weight:700;font-size:17px}
+.stage .what{color:var(--muted);font-size:13px}
+.stage .count{font-family:var(--f-mono);font-size:22px;font-variant-numeric:tabular-nums;margin-top:4px}
+.stage .count small{font-size:12px;color:var(--muted);margin-left:6px}
+.stage.flash-t{border-color:var(--teal);box-shadow:0 0 0 1px var(--teal) inset}
+.stage.flash-c{border-color:var(--coral);box-shadow:0 0 0 1px var(--coral) inset}
+.stage.flash-a{border-color:var(--amber);box-shadow:0 0 0 1px var(--amber) inset}
+.stage .arrow{position:absolute}
+@media (max-width:760px){.pipe{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* controls */
+.controls{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px;display:flex;flex-wrap:wrap;gap:14px 22px;align-items:center}
+.group{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.group > .eyebrow{margin-right:4px}
+button{font-family:var(--f-body);font-size:14px;font-weight:600;color:var(--fg);background:var(--panel-2);border:1px solid var(--line);border-radius:8px;padding:8px 12px;cursor:pointer}
+button:hover{border-color:var(--muted)}
+button:focus-visible,input:focus-visible{outline:2px solid var(--teal);outline-offset:2px}
+button.primary{background:var(--teal);color:#06231f;border-color:var(--teal)}
+button.atk{border-color:#4a2f2a}
+button.atk.stealth{border-style:dashed;border-color:#5a4a26}
+button.active{border-color:var(--coral);color:var(--coral)}
+button.atk.stealth.active{border-color:var(--amber);color:var(--amber)}
+label.speed{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:13px}
+input[type=range]{accent-color:var(--teal);width:120px}
+.check{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:13px}
+.scen{font-size:13px;color:var(--muted)} .scen b{color:var(--fg)}
+
+/* main grid */
+.grid{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:18px}
+@media (max-width:900px){.grid{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:12px;min-width:0}
+.card-head{display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap}
+.tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+@media (max-width:560px){.tiles{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.tile{background:var(--panel-2);border-radius:10px;padding:10px 12px}
+.tile .v{font-family:var(--f-mono);font-size:24px;font-variant-numeric:tabular-nums}
+.tile .k{font-size:12px;color:var(--muted)}
+.tile.c .v{color:var(--coral)} .tile.a .v{color:var(--amber)} .tile.t .v{color:var(--teal)}
+canvas{width:100%;height:150px;display:block}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--muted)}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+
+.feed{max-height:420px;overflow:auto;border:1px solid var(--line);border-radius:10px}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{position:sticky;top:0;background:var(--panel-2);text-align:left;font-weight:600;color:var(--muted);font-size:12px;padding:8px 10px;white-space:nowrap}
+td{padding:7px 10px;border-top:1px solid var(--line);white-space:nowrap}
+tbody tr{cursor:pointer}
+tbody tr:hover{background:#15294430}
+tbody tr.sel{background:#1d3556}
+.pill{font-family:var(--f-mono);font-size:11px;padding:2px 8px;border-radius:999px;border:1px solid}
+.pill.rule{color:var(--coral);border-color:var(--coral)}
+.pill.ml{color:var(--amber);border-color:var(--amber)}
+.pill.ok{color:var(--muted);border-color:var(--line)}
+.right{text-align:right}
+
+/* inspector */
+.steps{display:flex;flex-direction:column;gap:10px}
+.step{background:var(--panel-2);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:6px}
+.step .h{display:flex;justify-content:space-between;gap:8px;font-weight:600}
+.step .h span:last-child{font-family:var(--f-mono);font-size:12px}
+.feat{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 16px;font-size:13px}
+.feat div{display:flex;justify-content:space-between;gap:8px;border-bottom:1px dashed var(--line);padding:2px 0}
+.feat span:first-child{color:var(--muted)}
+.bar{display:grid;grid-template-columns:96px minmax(0,1fr) 46px;gap:8px;align-items:center;font-size:12px}
+.bar .track{height:8px;background:var(--bg);border-radius:4px;overflow:hidden}
+.bar .fill{height:100%;background:var(--amber)}
+.bar.top .fill{background:var(--coral)}
+.verdict{font-family:var(--f-display);font-weight:700;font-size:16px}
+.empty{color:var(--muted);font-size:14px}
+
+.cmp table td,.cmp table th{white-space:normal}
+.cmp td.num{font-family:var(--f-mono);font-variant-numeric:tabular-nums}
+.cmp tr.hyb td{color:var(--fg);background:#13314a}
+.note{color:var(--muted);font-size:13px;max-width:90ch}
+.rules{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+@media (max-width:900px){.rules{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:480px){.rules{grid-template-columns:minmax(0,1fr)}}
+.rule{background:var(--panel-2);border-radius:10px;padding:10px 12px;font-size:13px}
+.rule b{display:block;font-family:var(--f-display);font-size:14px;margin-bottom:2px}
+.rule code{font-family:var(--f-mono);font-size:12px;color:var(--teal)}
+footer{color:var(--muted);font-size:12px}
+@media (prefers-reduced-motion: reduce){.stage{transition:none}}
+</style>
+
+<div class="wrap">
+  <header>
+    <div>
+      <div class="eyebrow">Mini Project BCS586 · ATME College of Engineering</div>
+      <h1>Lightweight <em>Hybrid</em> Intrusion Detection for IoT</h1>
+      <p class="lede">Every network flow passes cheap signature rules first. Only flows that match no rule are sent to a Random Forest model. Launch an attack below and watch which stage catches it.</p>
+    </div>
+    <div class="badge">Simulated IoT traffic · model trained in your browser · <b>not CICIoT2023 results</b></div>
+  </header>
+
+  <section class="pipe" aria-label="Detection pipeline">
+    <div class="stage" id="st-cap"><span class="n">Stage 1</span><span class="name">Capture</span><span class="what">Group packets into flows and compute features</span><span class="count" id="c-cap">0<small>flows</small></span></div>
+    <div class="stage" id="st-rule"><span class="n">Stage 2</span><span class="name">Signature rules</span><span class="what">4 threshold rules for known attack patterns</span><span class="count" id="c-rule">0<small>matched</small></span></div>
+    <div class="stage" id="st-ml"><span class="n">Stage 3</span><span class="name">Random Forest</span><span class="what">Checks only flows the rules did not match</span><span class="count" id="c-ml">0<small>checked</small></span></div>
+    <div class="stage" id="st-alert"><span class="n">Stage 4</span><span class="name">Alert or log</span><span class="what">Attack → alert. Normal → written to the log</span><span class="count" id="c-alert">0<small>alerts</small></span></div>
+  </section>
+
+  <section class="controls" aria-label="Controls">
+    <div class="group">
+      <button id="btn-run" class="primary">Pause</button>
+      <button id="btn-reset">Reset</button>
+      <label class="speed" for="speed">Flows / sec <input id="speed" type="range" min="2" max="30" value="8"><span id="speed-v" class="mono">8</span></label>
+    </div>
+    <div class="group" id="attacks">
+      <span class="eyebrow">Launch attack</span>
+      <button class="atk" data-s="ddos">SYN flood</button>
+      <button class="atk" data-s="dos">UDP flood</button>
+      <button class="atk" data-s="recon">Port scan</button>
+      <button class="atk" data-s="brute">Brute force</button>
+      <button class="atk stealth" data-s="slowscan" title="Low-and-slow variants that stay under the rule thresholds">Slow scan</button>
+      <button class="atk stealth" data-s="mirai" title="No rule exists for this pattern">Mirai botnet</button>
+    </div>
+    <div class="scen" id="scen">Now: <b>normal traffic only</b></div>
+  </section>
+
+  <div class="grid">
+    <div class="card">
+      <div class="card-head"><h2>Live alert feed</h2>
+        <label class="check" for="show-normal"><input type="checkbox" id="show-normal"> Show normal flows</label></div>
+      <div class="tiles">
+        <div class="tile"><div class="v" id="t-flows">0</div><div class="k">Flows checked</div></div>
+        <div class="tile c"><div class="v" id="t-rule">0</div><div class="k">Rule alerts</div></div>
+        <div class="tile a"><div class="v" id="t-ml">0</div><div class="k">ML alerts</div></div>
+        <div class="tile t"><div class="v" id="t-norm">0</div><div class="k">Normal (logged)</div></div>
+      </div>
+      <canvas id="chart" width="800" height="150" aria-label="Flows per second, last 60 seconds"></canvas>
+      <div class="legend"><span><i style="background:var(--line)"></i>Normal</span><span><i style="background:var(--coral)"></i>Caught by rules</span><span><i style="background:var(--amber)"></i>Caught by ML</span><span class="mono">last 60 s</span></div>
+      <div class="feed"><table>
+        <thead><tr><th>Time</th><th>Source</th><th>Dest port</th><th>Decision</th><th>Category</th><th class="right">Confidence</th></tr></thead>
+        <tbody id="feed"></tbody></table></div>
+    </div>
+
+    <div class="card" id="inspector">
+      <div class="card-head"><h2>Inspect a flow</h2><span class="eyebrow">click any row</span></div>
+      <div id="insp" class="steps"><p class="empty">Select a flow in the feed to see how it was judged, step by step.</p></div>
+    </div>
+  </div>
+
+  <section class="card cmp">
+    <div class="card-head"><h2>Rules only vs ML only vs hybrid, on this stream</h2><span class="eyebrow mono" id="cmp-n">0 flows</span></div>
+    <div style="overflow-x:auto"><table>
+      <thead><tr><th>Design</th><th>Attacks caught</th><th>Attacks missed</th><th>False alarms</th><th>Correct category</th><th>ML model calls (work)</th></tr></thead>
+      <tbody id="cmp"></tbody></table></div>
+    <p class="note">All three designs judge the same simulated flows, and each flow's true label is known, so these numbers are computed live. ML model calls show the work the hybrid saves: every flow a rule handles skips the model. Rules can also add false alarms, so the hybrid is a trade-off, not a free win. Real accuracy, CPU, memory and latency for the project will be measured on CICIoT2023 and a Raspberry Pi.</p>
+  </section>
+
+  <section class="card">
+    <div class="card-head"><h2>The four signature rules</h2><span class="eyebrow" id="model-info">training model…</span></div>
+    <div class="rules">
+      <div class="rule"><b>R1 · SYN flood</b><code>rate &gt; 800 pkt/s AND SYN share &gt; 0.70</code><br>→ DDoS</div>
+      <div class="rule"><b>R2 · UDP flood</b><code>UDP AND rate &gt; 1000 pkt/s</code><br>→ DoS</div>
+      <div class="rule"><b>R3 · Port scan</b><code>distinct dest ports &gt; 50</code><br>→ Recon</div>
+      <div class="rule"><b>R4 · Brute force</b><code>failed logins &gt; 20</code><br>→ Brute force</div>
+    </div>
+    <p class="note">Slow scan and Mirai stay under these thresholds on purpose. They show why the ML stage exists. Heavy video streams can occasionally trip R2, which shows that rules also make mistakes.</p>
+  </section>
+
+  <footer>Demo for the mini project “A Lightweight Hybrid Intrusion Detection System for IoT Networks”. Traffic is generated in the browser to show how the pipeline works; the Random Forest (25 trees) is trained on simulated flows when the page loads.</footer>
+</div>
+
+<script>
+(() => {
+"use strict";
+// ---------- random helpers (seeded so every load behaves the same) ----------
+let seed = 20261014;
+const rnd = () => { seed = (seed * 1664525 + 1013904223) % 4294967296; return seed / 4294967296; };
+const U = (a, b) => a + (b - a) * rnd();
+const LU = (a, b) => Math.exp(U(Math.log(a), Math.log(b)));   // log-uniform
+const I = (a, b) => Math.floor(U(a, b + 1));
+const pick = arr => arr[Math.floor(rnd() * arr.length)];
+
+// ---------- traffic generator ----------
+const FEATS = ["rate", "syn", "udp", "ports", "size", "fails", "telnet"];
+const FNAME = { rate: "Packet rate (pkt/s)", syn: "SYN flag share", udp: "UDP (1 = yes)", ports: "Distinct dest ports", size: "Avg packet size (B)", fails: "Failed logins", telnet: "Telnet port share" };
+const CLASSES = ["Benign", "DDoS", "DoS", "Recon", "BruteForce", "Mirai"];
+const DEVICES = ["cam-01", "cam-02", "plug-03", "thermo-04", "bulb-05", "lock-06", "esp32-07", "tv-08"];
+
+function gen(cls, stealth) {
+  let f;
+  switch (cls) {
+    case "Benign":
+      if (rnd() < 0.04) f = { rate: U(500, 1250), syn: U(0, .05), udp: 1, ports: I(1, 2), size: U(900, 1400), fails: 0, telnet: 0 }; // heavy video stream
+      else if (rnd() < 0.05) f = { rate: U(5, 60), syn: U(.3, .6), udp: 0, ports: I(5, 18), size: U(60, 200), fails: I(0, 4), telnet: U(0, .3) }; // device discovery / admin activity
+      else f = { rate: LU(3, 220), syn: U(.01, .25), udp: rnd() < .3 ? 1 : 0, ports: I(1, 6), size: U(150, 1200), fails: rnd() < .12 ? I(1, 6) : 0, telnet: rnd() < .03 ? U(0, .2) : 0 };
+      break;
+    case "DDoS": f = stealth ? { rate: U(250, 750), syn: U(.6, .92), udp: 0, ports: I(1, 3), size: U(54, 90), fails: 0, telnet: 0 }
+                             : { rate: LU(900, 6000), syn: U(.75, .99), udp: 0, ports: I(1, 2), size: U(54, 80), fails: 0, telnet: 0 }; break;
+    case "DoS":  f = stealth ? { rate: U(350, 950), syn: 0, udp: 1, ports: I(1, 3), size: U(300, 700), fails: 0, telnet: 0 }
+                             : { rate: LU(1200, 7000), syn: 0, udp: 1, ports: I(1, 3), size: U(300, 1400), fails: 0, telnet: 0 }; break;
+    case "Recon": f = stealth ? { rate: U(2, 35), syn: U(.55, .95), udp: 0, ports: I(8, 45), size: U(54, 110), fails: I(0, 2), telnet: U(0, .25) }
+                              : { rate: LU(60, 900), syn: U(.6, .97), udp: rnd() < .15 ? 1 : 0, ports: I(60, 600), size: U(54, 74), fails: 0, telnet: U(0, .05) }; break;
+    case "BruteForce": f = stealth ? { rate: U(4, 40), syn: U(.2, .45), udp: 0, ports: 1, size: U(90, 220), fails: I(4, 18), telnet: rnd() < .3 ? 1 : 0 }
+                                   : { rate: U(15, 160), syn: U(.2, .45), udp: 0, ports: 1, size: U(90, 220), fails: I(25, 160), telnet: rnd() < .3 ? 1 : 0 }; break;
+    case "Mirai": f = { rate: U(15, 320), syn: U(.3, .8), udp: 0, ports: I(2, 22), size: U(60, 140), fails: I(2, 19), telnet: U(.35, 1) }; break;
+  }
+  // measurement noise on continuous features
+  for (const k of ["rate", "syn", "size"]) f[k] *= U(0.85, 1.15);
+  f.syn = Math.min(1, f.syn);
+  return f;
+}
+const vec = f => FEATS.map(k => f[k]);
+
+// ---------- signature rules ----------
+const RULES = [
+  { id: "R1", name: "SYN flood", cat: "DDoS", test: f => f.rate > 800 && f.syn > 0.70, why: f => `rate ${fmt(f.rate)} > 800 and SYN share ${f.syn.toFixed(2)} > 0.70` },
+  { id: "R2", name: "UDP flood", cat: "DoS", test: f => f.udp === 1 && f.rate > 1000, why: f => `UDP and rate ${fmt(f.rate)} > 1000` },
+  { id: "R3", name: "Port scan", cat: "Recon", test: f => f.ports > 50, why: f => `${f.ports} distinct ports > 50` },
+  { id: "R4", name: "Brute force", cat: "BruteForce", test: f => f.fails > 20, why: f => `${f.fails} failed logins > 20` },
+];
+const ruleCheck = f => { for (const r of RULES) if (r.test(f)) return r; return null; };
+
+// ---------- Random Forest (trained in the browser) ----------
+function gini(counts, n) { let s = 1; for (const c of counts) { const p = c / n; s -= p * p; } return s; }
+function buildTree(X, y, idx, depth, opt) {
+  const K = CLASSES.length, counts = new Array(K).fill(0);
+  for (const i of idx) counts[y[i]]++;
+  const n = idx.length, maxC = Math.max(...counts);
+  if (depth >= opt.maxDepth || n <= opt.minLeaf * 2 || maxC === n) return { leaf: counts.map(c => c / n) };
+  let best = null; const parentG = gini(counts, n);
+  const feats = [...FEATS.keys()].sort(() => rnd() - .5).slice(0, opt.mtry);
+  for (const fi of feats) {
+    const vals = idx.map(i => X[i][fi]); const lo = Math.min(...vals), hi = Math.max(...vals);
+    if (lo === hi) continue;
+    for (let t = 0; t < opt.cuts; t++) {
+      const th = U(lo, hi), L = new Array(K).fill(0), R = new Array(K).fill(0); let nl = 0;
+      for (const i of idx) { if (X[i][fi] <= th) { L[y[i]]++; nl++; } else R[y[i]]++; }
+      const nr = n - nl; if (nl < opt.minLeaf || nr < opt.minLeaf) continue;
+      const g = parentG - (nl / n) * gini(L, nl) - (nr / n) * gini(R, nr);
+      if (!best || g > best.g) best = { g, fi, th };
+    }
+  }
+  if (!best) return { leaf: counts.map(c => c / n) };
+  const li = [], ri = []; for (const i of idx) (X[i][best.fi] <= best.th ? li : ri).push(i);
+  return { fi: best.fi, th: best.th, l: buildTree(X, y, li, depth + 1, opt), r: buildTree(X, y, ri, depth + 1, opt) };
+}
+const treePredict = (t, x) => { while (!t.leaf) t = x[t.fi] <= t.th ? t.l : t.r; return t.leaf; };
+function trainForest(X, y, nTrees) {
+  const opt = { maxDepth: 9, minLeaf: 2, mtry: 3, cuts: 12 }, trees = [];
+  for (let k = 0; k < nTrees; k++) { const idx = X.map(() => Math.floor(rnd() * X.length)); trees.push(buildTree(X, y, idx, 0, opt)); }
+  return trees;
+}
+function forestProba(trees, x) {
+  const p = new Array(CLASSES.length).fill(0);
+  for (const t of trees) { const l = treePredict(t, x); for (let k = 0; k < p.length; k++) p[k] += l[k]; }
+  return p.map(v => v / trees.length);
+}
+
+// build training / test data (attacks: ~40% stealthy variants)
+function makeSet(perClass) {
+  const X = [], y = [];
+  CLASSES.forEach((c, ci) => { for (let i = 0; i < perClass; i++) { const st = c !== "Benign" && c !== "Mirai" && rnd() < .4; X.push(vec(gen(c, st))); y.push(ci); } });
+  return { X, y };
+}
+const train = makeSet(500), test = makeSet(150);
+const t0 = performance.now();
+const forest = trainForest(train.X, train.y, 25);
+const trainMs = performance.now() - t0;
+let correct = 0; test.X.forEach((x, i) => { const p = forestProba(forest, x); if (p.indexOf(Math.max(...p)) === test.y[i]) correct++; });
+const testAcc = correct / test.X.length;
+document.getElementById("model-info").textContent =
+  `Random Forest: 25 trees · trained on ${train.X.length.toLocaleString()} simulated flows in ${Math.round(trainMs)} ms · held-out accuracy ${(testAcc * 100).toFixed(1)}%`;
+
+// ---------- state ----------
+const $ = id => document.getElementById(id);
+let flows = [], selected = null, running = true, scenario = null, scenarioEnd = 0, speed = 8, clock = 0, nextId = 1;
+const bins = []; // per second: {n, r, m}
+const cmp = { sig: z(), ml: z(), hyb: z() };
+function z() { return { caught: 0, missed: 0, fa: 0, cat: 0, att: 0, calls: 0, time: 0, n: 0 }; }
+const SCEN = {
+  ddos: { cls: "DDoS", st: false, label: "SYN flood (loud)" }, dos: { cls: "DoS", st: false, label: "UDP flood (loud)" },
+  recon: { cls: "Recon", st: false, label: "Port scan (loud)" }, brute: { cls: "BruteForce", st: false, label: "Brute force (loud)" },
+  slowscan: { cls: "Recon", st: true, label: "Slow port scan (stealthy)" }, mirai: { cls: "Mirai", st: false, label: "Mirai botnet spreading" },
+};
+const fmt = v => v >= 100 ? Math.round(v).toLocaleString() : v.toFixed(v < 10 ? 2 : 1);
+
+// ---------- one flow through the pipeline ----------
+function processFlow() {
+  let cls = "Benign", st = false;
+  if (scenario && clock < scenarioEnd && rnd() < 0.6) { cls = SCEN[scenario].cls; st = SCEN[scenario].st; }
+  const f = gen(cls, st), x = vec(f);
+  const attacker = cls !== "Benign";
+  const src = attacker ? (cls === "Mirai" ? `192.168.1.${I(11, 18)} (${pick(DEVICES)})` : "192.168.1.66") : `192.168.1.${I(11, 18)} (${pick(DEVICES)})`;
+  const dport = cls === "BruteForce" ? (f.telnet ? 23 : 22) : cls === "Mirai" ? pick([23, 2323]) : cls === "Recon" ? I(1, 1024) : pick([80, 443, 1883, 8883, 554, 53, 123]);
+
+  // rules
+  let a = performance.now(); const rule = ruleCheck(f); const tRule = performance.now() - a;
+  // ML (always computed so the comparison is fair; the hybrid only "pays" for it when no rule matched)
+  a = performance.now(); const proba = forestProba(forest, x); const tML = performance.now() - a;
+  const top = proba.indexOf(Math.max(...proba)), mlCat = CLASSES[top];
+
+  let decision, cat, conf;
+  if (rule) { decision = "rule"; cat = rule.cat; conf = 1; }
+  else if (mlCat !== "Benign") { decision = "ml"; cat = mlCat; conf = proba[top]; }
+  else { decision = "ok"; cat = "Benign"; conf = proba[top]; }
+
+  // comparison bookkeeping
+  const score = (o, flagged, predCat, calls, time) => {
+    o.n++; o.calls += calls; o.time += time;
+    if (attacker) { o.att++; if (flagged) { o.caught++; if (predCat === cls) o.cat++; } else o.missed++; }
+    else if (flagged) o.fa++;
+  };
+  score(cmp.sig, !!rule, rule ? rule.cat : null, 0, tRule);
+  score(cmp.ml, mlCat !== "Benign", mlCat, 1, tML);
+  score(cmp.hyb, decision !== "ok", cat, rule ? 0 : 1, rule ? tRule : tRule + tML);
+
+  const flow = { id: nextId++, t: clock, f, cls, st, src, dport, rule, proba, decision, cat, conf };
+  flows.push(flow); if (flows.length > 400) flows.shift();
+  const sec = Math.floor(clock); let b = bins[bins.length - 1];
+  if (!b || b.s !== sec) { b = { s: sec, n: 0, r: 0, m: 0 }; bins.push(b); if (bins.length > 60) bins.shift(); }
+  b[decision === "rule" ? "r" : decision === "ml" ? "m" : "n"]++;
+  return flow;
+}
+
+// ---------- rendering ----------
+const counts = { cap: 0, rule: 0, ml: 0, alert: 0, norm: 0, mlAlert: 0 };
+function flash(id, cls) { if (matchMedia("(prefers-reduced-motion: reduce)").matches) return; const el = $(id); el.classList.add(cls); setTimeout(() => el.classList.remove(cls), 220); }
+function account(fl, animate) {
+  counts.cap++; if (fl.rule) counts.rule++; else counts.ml++;
+  if (fl.decision === "rule") counts.alert++; else if (fl.decision === "ml") { counts.alert++; counts.mlAlert++; } else counts.norm++;
+  if (animate) { flash("st-cap", "flash-t"); if (fl.rule) flash("st-rule", "flash-c"); else flash("st-ml", fl.decision === "ml" ? "flash-a" : "flash-t"); if (fl.decision !== "ok") flash("st-alert", fl.decision === "rule" ? "flash-c" : "flash-a"); }
+}
+function hms(t) { const s = Math.floor(t); return `${String(10 + Math.floor(s / 3600)).padStart(2, "0")}:${String(Math.floor(s / 60) % 60).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`; }
+function renderCounts() {
+  $("c-cap").firstChild.nodeValue = counts.cap.toLocaleString(); $("c-rule").firstChild.nodeValue = counts.rule.toLocaleString();
+  $("c-ml").firstChild.nodeValue = counts.ml.toLocaleString(); $("c-alert").firstChild.nodeValue = counts.alert.toLocaleString();
+  $("t-flows").textContent = counts.cap.toLocaleString(); $("t-rule").textContent = (counts.alert - counts.mlAlert).toLocaleString();
+  $("t-ml").textContent = counts.mlAlert.toLocaleString(); $("t-norm").textContent = counts.norm.toLocaleString();
+}
+function renderFeed() {
+  const showN = $("show-normal").checked;
+  const rows = flows.filter(f => showN || f.decision !== "ok").slice(-80).reverse();
+  if (!rows.length) { $("feed").innerHTML = `<tr><td colspan="6" class="empty">No alerts yet. Launch an attack above.</td></tr>`; return; }
+  $("feed").innerHTML = rows.map(f => {
+    const pill = f.decision === "rule" ? `<span class="pill rule">Rule ${f.rule.id}</span>` : f.decision === "ml" ? `<span class="pill ml">ML</span>` : `<span class="pill ok">Normal</span>`;
+    return `<tr data-id="${f.id}" class="${selected === f.id ? "sel" : ""}"><td class="mono">${hms(f.t)}</td><td class="mono">${f.src}</td><td class="mono">${f.dport}</td><td>${pill}</td><td>${f.cat}</td><td class="right mono">${(f.conf * 100).toFixed(0)}%</td></tr>`;
+  }).join("");
+}
+function renderChart() {
+  const c = $("chart"), dpr = window.devicePixelRatio || 1, w = c.clientWidth, h = c.clientHeight;
+  if (c.width !== w * dpr) { c.width = w * dpr; c.height = h * dpr; }
+  const g = c.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
+  const css = getComputedStyle(document.documentElement), col = k => css.getPropertyValue(k).trim();
+  const padL = 30, padB = 16, ch = h - padB - 6, max = Math.max(4, ...bins.map(b => b.n + b.r + b.m));
+  const step = max <= 10 ? 2 : max <= 25 ? 5 : 10, top = Math.ceil(max / step) * step;
+  g.font = "11px IBM Plex Mono, monospace"; g.fillStyle = col("--muted"); g.strokeStyle = col("--line"); g.lineWidth = 1;
+  for (let v = 0; v <= top; v += step) { const y = 6 + ch - (v / top) * ch; g.globalAlpha = .5; g.beginPath(); g.moveTo(padL, y + .5); g.lineTo(w, y + .5); g.stroke(); g.globalAlpha = 1; g.fillText(String(v), 2, y + 4); }
+  const bw = (w - padL) / 60;
+  bins.forEach((b, i) => {
+    const x = padL + (60 - bins.length + i) * bw; let y = 6 + ch;
+    [["n", "--line"], ["m", "--amber"], ["r", "--coral"]].forEach(([k, cc]) => { const hh = (b[k] / top) * ch; g.fillStyle = col(cc); g.fillRect(x + 1, y - hh, Math.max(1, bw - 2), hh); y -= hh; });
+  });
+}
+function pct(a, b) { return b ? `${(100 * a / b).toFixed(1)}%` : "—"; }
+function renderCmp() {
+  const row = (name, o, cls) => `<tr class="${cls || ""}"><td><b>${name}</b></td><td class="num">${o.caught} <span style="color:var(--muted)">(${pct(o.caught, o.att)})</span></td><td class="num">${o.missed}</td><td class="num">${o.fa}</td><td class="num">${pct(o.cat, o.caught)}</td><td class="num">${o.calls.toLocaleString()} <span style="color:var(--muted)">(${pct(o.calls, o.n)})</span></td></tr>`;
+  $("cmp").innerHTML = row("Rules only", cmp.sig) + row("ML only", cmp.ml) + row("Hybrid (ours)", cmp.hyb, "hyb");
+  $("cmp-n").textContent = `${cmp.hyb.n.toLocaleString()} flows · ${cmp.hyb.att.toLocaleString()} attacks`;
+}
+function renderInspector() {
+  const fl = flows.find(f => f.id === selected);
+  if (!fl) { $("insp").innerHTML = `<p class="empty">Select a flow in the feed to see how it was judged, step by step.</p>`; return; }
+  const feat = FEATS.map(k => `<div><span>${FNAME[k]}</span><span class="mono">${k === "udp" ? fl.f[k] : fmt(fl.f[k])}</span></div>`).join("");
+  const ruleStep = fl.rule
+    ? `<div class="step"><div class="h"><span>2 · Signature rules</span><span style="color:var(--coral)">MATCH ${fl.rule.id}</span></div><div>${fl.rule.name}: ${fl.rule.why(fl.f)}</div></div>`
+    : `<div class="step"><div class="h"><span>2 · Signature rules</span><span style="color:var(--muted)">no match</span></div><div>None of R1–R4 fired, so the flow goes to the model.</div></div>`;
+  const order = fl.proba.map((p, i) => [p, i]).sort((a, b) => b[0] - a[0]);
+  const mlStep = fl.rule
+    ? `<div class="step"><div class="h"><span>3 · Random Forest</span><span style="color:var(--muted)">skipped</span></div><div>Not needed: the rule already decided. This saves computation.</div></div>`
+    : `<div class="step"><div class="h"><span>3 · Random Forest</span><span style="color:var(--amber)">25 trees voted</span></div>${order.map(([p, i], j) => `<div class="bar ${j === 0 && i !== 0 ? "top" : ""}"><span>${CLASSES[i]}</span><span class="track"><span class="fill" style="width:${(p * 100).toFixed(1)}%;display:block"></span></span><span class="mono right">${(p * 100).toFixed(0)}%</span></div>`).join("")}</div>`;
+  const verdict = fl.decision === "rule" ? `<span style="color:var(--coral)">Signature alert · ${fl.cat}</span>` : fl.decision === "ml" ? `<span style="color:var(--amber)">ML alert · ${fl.cat} (${(fl.conf * 100).toFixed(0)}% sure)</span>` : `<span style="color:var(--teal)">Normal · written to the log</span>`;
+  const truth = fl.cls === fl.cat || (fl.cls === "Benign" && fl.decision === "ok");
+  const truthTxt = `True label (known because traffic is simulated): <b>${fl.cls}${fl.st ? " · stealthy variant" : ""}</b> — ${truth ? `<span style="color:var(--ok)">correct</span>` : `<span style="color:var(--coral)">wrong</span>`}`;
+  $("insp").innerHTML = `<div class="step"><div class="h"><span>1 · Captured flow</span><span>${fl.src} → port ${fl.dport}</span></div><div class="feat">${feat}</div></div>${ruleStep}${mlStep}<div class="step"><div class="h"><span>4 · Result</span><span></span></div><div class="verdict">${verdict}</div><div class="note">${truthTxt}</div></div>`;
+}
+function renderAll() { renderCounts(); renderFeed(); renderChart(); renderCmp(); renderInspector(); }
+
+// ---------- loop ----------
+let acc = 0, last = performance.now();
+function tick(now) {
+  const dt = Math.min(0.5, (now - last) / 1000); last = now;
+  if (running) {
+    clock += dt; acc += dt * speed; let made = 0;
+    while (acc >= 1) { acc -= 1; const fl = processFlow(); account(fl, made === 0); made++; }
+    if (scenario && clock >= scenarioEnd) setScenario(null);
+    if (made) renderAll(); else if (Math.floor(clock) !== Math.floor(clock - dt)) { bins.push({ s: Math.floor(clock), n: 0, r: 0, m: 0 }); if (bins.length > 60) bins.shift(); renderChart(); }
+  }
+  requestAnimationFrame(tick);
+}
+function setScenario(s) {
+  scenario = s; scenarioEnd = s ? clock + 12 : 0;
+  document.querySelectorAll("#attacks button").forEach(b => b.classList.toggle("active", b.dataset.s === s));
+  $("scen").innerHTML = s ? `Now: <b>${SCEN[s].label}</b> for 12 s` : `Now: <b>normal traffic only</b>`;
+}
+
+// ---------- warm start: a realistic first frame ----------
+function prerun(seconds, sc) { if (sc) { scenario = sc; scenarioEnd = clock + seconds; } for (let i = 0; i < seconds * speed; i++) { clock += 1 / speed; account(processFlow(), false); } scenario = null; scenarioEnd = 0; }
+prerun(14); prerun(5, "ddos"); prerun(8); prerun(6, "mirai"); prerun(6);
+const firstAlert = [...flows].reverse().find(f => f.decision === "ml"); if (firstAlert) selected = firstAlert.id;
+renderAll();
+
+// ---------- controls ----------
+$("btn-run").onclick = () => { running = !running; $("btn-run").textContent = running ? "Pause" : "Start"; };
+$("btn-reset").onclick = () => {
+  flows = []; bins.length = 0; selected = null; clock = 0; nextId = 1; Object.keys(counts).forEach(k => counts[k] = 0);
+  cmp.sig = z(); cmp.ml = z(); cmp.hyb = z(); setScenario(null); renderAll();
+};
+$("speed").oninput = e => { speed = +e.target.value; $("speed-v").textContent = speed; };
+document.querySelectorAll("#attacks button").forEach(b => b.onclick = () => { setScenario(b.dataset.s); if (!running) { running = true; $("btn-run").textContent = "Pause"; } });
+$("show-normal").onchange = renderFeed;
+$("feed").onclick = e => { const tr = e.target.closest("tr[data-id]"); if (!tr) return; selected = +tr.dataset.id; renderFeed(); renderInspector(); };
+window.addEventListener("resize", renderChart);
+requestAnimationFrame(t => { last = t; requestAnimationFrame(tick); });
+})();
+</script>
+
+</body></html>
