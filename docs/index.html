@@ -178,7 +178,7 @@ footer{color:var(--muted);font-size:12px}
     </div>
 
     <div class="card" id="inspector">
-      <div class="card-head"><h2>Inspect a flow</h2><span class="eyebrow">click any row</span></div>
+      <div class="card-head"><h2>Inspect a flow</h2><span class="eyebrow">click any row (Pause first for easier picking)</span></div>
       <div id="insp" class="steps"><p class="empty">Select a flow in the feed to see how it was judged, step by step.</p></div>
     </div>
   </div>
@@ -454,7 +454,7 @@ $("btn-reset").onclick = () => {
 $("speed").oninput = e => { speed = +e.target.value; $("speed-v").textContent = speed; };
 document.querySelectorAll("#attacks button").forEach(b => b.onclick = () => { setScenario(b.dataset.s); if (!running) { running = true; $("btn-run").textContent = "Pause"; } });
 $("show-normal").onchange = renderFeed;
-$("feed").onclick = e => { const tr = e.target.closest("tr[data-id]"); if (!tr) return; selected = +tr.dataset.id; renderFeed(); renderInspector(); };
+$("feed").onpointerdown = e => { const tr = e.target.closest("tr[data-id]"); if (!tr) return; selected = +tr.dataset.id; renderFeed(); renderInspector(); };
 window.addEventListener("resize", renderChart);
 requestAnimationFrame(t => { last = t; requestAnimationFrame(tick); });
 })();
